@@ -224,7 +224,9 @@ button{font-family:inherit; cursor:pointer;}
 }
 .search-box input::placeholder{color:var(--text-faint);}
 .filter-group{display:flex; gap:6px; padding:4px; border-radius:12px; background:var(--surface); border:1px solid var(--border);}
-.filter-btn{padding:7px 14px; border-radius:9px; font-size:13px; font-weight:600; color:var(--text-dim); background:transparent; border:none;}
+.filter-btn{display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:9px; font-size:13px; font-weight:600; color:var(--text-dim); background:transparent; border:none; transition:.18s ease;}
+.filter-btn svg{width:14px; height:14px;}
+.filter-btn:hover{color:var(--text);}
 .filter-btn.active{background:var(--lime); color:var(--lime-ink);}
 
 /* ---------- Gallery ---------- */
@@ -265,6 +267,37 @@ button{font-family:inherit; cursor:pointer;}
 .empty-state h3{color:var(--text); margin-bottom:6px; font-size:18px;}
 
 .sentinel{grid-column:1/-1; text-align:center; padding:20px; color:var(--text-faint); font-size:12px; font-family:'JetBrains Mono',monospace;}
+
+/* Card entrance animation (staggered via inline animation-delay) */
+.card-enter{ animation:cardIn .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes cardIn{ from{opacity:0; transform:translateY(14px) scale(.97);} to{opacity:1; transform:translateY(0) scale(1);} }
+
+/* Skeleton loading placeholders (shown while the first realtime snapshot arrives) */
+.skeleton-card{ pointer-events:none; }
+.skeleton-media,.skeleton-line{
+  background:linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
+  background-size:400% 100%; animation:shimmer 1.4s ease infinite; border-radius:8px;
+}
+.skeleton-media{aspect-ratio:4/3; border-radius:0;}
+.skeleton-line{height:10px; margin:6px 0;}
+@keyframes shimmer{ 0%{background-position:100% 0;} 100%{background-position:-100% 0;} }
+
+/* Realtime sync badge */
+.live-badge{
+  display:inline-flex; align-items:center; gap:7px; padding:7px 13px; border-radius:999px;
+  background:var(--surface); border:1px solid var(--border); font-size:12px; font-weight:600; color:var(--text-dim);
+  font-family:'JetBrains Mono',monospace;
+}
+.live-dot{width:8px; height:8px; border-radius:50%; background:var(--text-faint); position:relative; flex-shrink:0;}
+.live-badge[data-status="live"] .live-dot{background:var(--lime);}
+.live-badge[data-status="live"] .live-dot::after{
+  content:''; position:absolute; inset:-4px; border-radius:50%; border:2px solid var(--lime);
+  animation:pulseRing 1.6s ease-out infinite;
+}
+.live-badge[data-status="connecting"] .live-dot{background:var(--cyan); animation:blink 1s ease infinite;}
+.live-badge[data-status="offline"] .live-dot{background:var(--danger);}
+@keyframes pulseRing{ 0%{transform:scale(.6); opacity:.9;} 100%{transform:scale(1.8); opacity:0;} }
+@keyframes blink{ 50%{opacity:.3;} }
 
 /* ---------- Modals ---------- */
 .modal-overlay{
@@ -357,6 +390,22 @@ button{font-family:inherit; cursor:pointer;}
 @keyframes sp{ to{transform:rotate(360deg);} }
 .loading-screen{flex:1; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; color:var(--text-dim); font-size:14px;}
 
+/* Page entrance + micro-interactions */
+@keyframes riseIn{ from{opacity:0; transform:translateY(16px);} to{opacity:1; transform:translateY(0);} }
+.signin-card{ animation:riseIn .55s cubic-bezier(.2,.8,.2,1) both; }
+.dash-head{ animation:riseIn .5s cubic-bezier(.2,.8,.2,1) both; }
+.dropzone{ animation:riseIn .5s cubic-bezier(.2,.8,.2,1) .08s both; }
+.toolbar{ animation:riseIn .5s cubic-bezier(.2,.8,.2,1) .12s both; }
+.btn:active, .icon-btn:active, .filter-btn:active{ transform:scale(.94); }
+.icon-btn, .btn, .filter-btn{ transition:transform .15s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease; }
+.dz-icon{ animation:float 3.2s ease-in-out infinite; }
+@keyframes float{ 0%,100%{transform:translateY(0);} 50%{transform:translateY(-5px);} }
+#themeIcon{ transition:transform .4s cubic-bezier(.2,.8,.2,1); }
+.card-media img, .card-media video{ transition:transform .35s ease; }
+.card:hover .card-media img, .card:hover .card-media video{ transform:scale(1.05); }
+.brand-mark{ transition:transform .3s ease; }
+.brand:hover .brand-mark{ transform:rotate(-8deg) scale(1.06); }
+
 .hidden{display:none !important;}
 kbd{font-family:'JetBrains Mono',monospace; background:var(--surface-3); border:1px solid var(--border-strong); padding:1px 6px; border-radius:5px; font-size:11px;}
 
@@ -406,6 +455,7 @@ kbd{font-family:'JetBrains Mono',monospace; background:var(--surface-3); border:
         <p>Everything here is stored exactly as uploaded &mdash; check the byte count on any card.</p>
       </div>
       <div class="stat-row">
+        <span class="live-badge" id="liveBadge" data-status="connecting"><span class="live-dot"></span><span class="live-label">Connecting…</span></span>
         <div class="stat-pill"><span class="num mono" id="statCount">0</span><span class="lbl">Files</span></div>
         <div class="stat-pill" style="min-width:170px;">
           <span class="num mono" id="statStorage">0 B</span><span class="lbl">Storage used</span>
@@ -438,9 +488,9 @@ kbd{font-family:'JetBrains Mono',monospace; background:var(--surface-3); border:
         <input type="text" id="searchInput" placeholder="Search by filename... (press / to focus)">
       </div>
       <div class="filter-group" id="filterGroup">
-        <button class="filter-btn active" data-filter="all">All</button>
-        <button class="filter-btn" data-filter="image">Images</button>
-        <button class="filter-btn" data-filter="video">Videos</button>
+        <button class="filter-btn active" data-filter="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg> All</button>
+        <button class="filter-btn" data-filter="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg> Images</button>
+        <button class="filter-btn" data-filter="video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/></svg> Videos</button>
       </div>
     </div>
 
@@ -557,7 +607,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 const storage = firebase.storage();
 const FILES_COLLECTION = "files";
-const PAGE_SIZE = 24;
+const BATCH_SIZE = 24; // how many cards to reveal per "page" of the realtime feed
 
 /* ---------------- 2. STATE ---------------- */
 const state = {
@@ -566,9 +616,9 @@ const state = {
   filtered: [],          // after search/filter applied
   filter: "all",
   search: "",
-  lastDoc: null,
-  reachedEnd: false,
-  loadingMore: false,
+  visibleCount: BATCH_SIZE, // how many of state.files are currently rendered (virtual pagination)
+  firstSnapshotReceived: false,
+  filesUnsubscribe: null,
   uploadQueue: [],       // {id,file,task,progress,status,speed,startTime,lastLoaded,lastTime}
   lightboxIndex: -1,
   activeShareUrl: "",
@@ -630,9 +680,12 @@ $all("[data-close-modal]").forEach(btn => btn.addEventListener("click", e => {
 $all(".modal-overlay").forEach(ov => ov.addEventListener("click", e => { if (e.target === ov) ov.classList.remove("show"); }));
 
 /* ---------------- 4. THEME ---------------- */
+const SUN_ICON = '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.4 6.4l-.7-.7M6.3 6.3l-.7-.7m12.8 0l-.7.7M6.3 17.7l-.7.7M12 7a5 5 0 100 10 5 5 0 000-10z"/>';
+const MOON_ICON = '<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/>';
 function applyTheme(theme){
   document.documentElement.setAttribute("data-theme", theme);
   localStorage.setItem("byteport-theme", theme);
+  $("#themeIcon").innerHTML = theme === "dark" ? SUN_ICON : MOON_ICON;
 }
 (function initTheme(){
   const saved = localStorage.getItem("byteport-theme") ||
@@ -641,6 +694,8 @@ function applyTheme(theme){
 })();
 $("#themeToggle").addEventListener("click", () => {
   const cur = document.documentElement.getAttribute("data-theme");
+  $("#themeIcon").style.transform = "rotate(180deg)";
+  setTimeout(() => { $("#themeIcon").style.transform = ""; }, 400);
   applyTheme(cur === "dark" ? "light" : "dark");
 });
 
@@ -687,10 +742,12 @@ auth.onAuthStateChanged(user => {
   if (user){
     $("#signinScreen").classList.add("hidden");
     $("#dashboard").classList.remove("hidden");
-    resetAndLoadFiles();
+    subscribeToFiles();
   }else{
     $("#dashboard").classList.add("hidden");
     $("#signinScreen").classList.remove("hidden");
+    if (state.filesUnsubscribe){ state.filesUnsubscribe(); state.filesUnsubscribe = null; }
+    state.files = []; state.visibleCount = BATCH_SIZE; state.firstSnapshotReceived = false;
   }
 });
 
@@ -790,7 +847,8 @@ function startUpload(item){
         state.uploadQueue = state.uploadQueue.filter(q => q.id !== item.id);
         renderQueue();
       }, 2500);
-      resetAndLoadFiles(); // auto refresh gallery
+      // No manual refresh needed — the realtime Firestore listener (subscribeToFiles)
+      // will push the new file into the gallery the instant it's written.
     }catch(err){
       console.error(err);
       item.status = "error";
@@ -842,52 +900,75 @@ function renderQueue(){
   el.querySelectorAll(".retry-btn").forEach(b => b.addEventListener("click", e => retryUpload(e.target.closest(".queue-item").dataset.id)));
 }
 
-/* ---------------- 7. LOAD & RENDER GALLERY ---------------- */
-function resetAndLoadFiles(){
-  state.files = []; state.lastDoc = null; state.reachedEnd = false;
-  $("#gallery").innerHTML = "";
-  loadMoreFiles();
-}
+/* ---------------- 7. LOAD & RENDER GALLERY (realtime) ----------------
+   Deliberately uses a SINGLE equality filter (uploaderUID) with no
+   orderBy in the query itself — Firestore only demands a composite
+   index when a query combines an equality filter with a sort on a
+   different field. Sorting happens client-side instead, so no index
+   ever needs to be created in the Firebase console, and every insert/
+   delete/update from any tab shows up here live via onSnapshot. */
+function subscribeToFiles(){
+  if (state.filesUnsubscribe) state.filesUnsubscribe(); // avoid duplicate listeners
+  state.firstSnapshotReceived = false;
+  renderSkeletons();
+  setLiveBadge("connecting");
 
-async function loadMoreFiles(){
-  if (!state.user || state.reachedEnd || state.loadingMore) return;
-  state.loadingMore = true;
-  $("#sentinel").textContent = "Loading...";
-  try{
-    let query = db.collection(FILES_COLLECTION)
-      .where("uploaderUID", "==", state.user.uid)
-      .orderBy("uploadDate", "desc")
-      .limit(PAGE_SIZE);
-    if (state.lastDoc) query = query.startAfter(state.lastDoc);
-    const snap = await query.get();
-    if (snap.empty && state.files.length === 0){
-      state.reachedEnd = true;
-      $("#sentinel").textContent = "";
-      renderGallery();
+  state.filesUnsubscribe = db.collection(FILES_COLLECTION)
+    .where("uploaderUID", "==", state.user.uid)
+    .onSnapshot(snap => {
+      const docs = [];
+      snap.forEach(doc => docs.push({ id: doc.id, ...doc.data() }));
+      // Sort newest first client-side (pending server timestamps sort last, briefly)
+      docs.sort((a,b) => (b.uploadDate?.toMillis?.() || Infinity) - (a.uploadDate?.toMillis?.() || Infinity));
+      state.files = docs;
+      state.firstSnapshotReceived = true;
+      setLiveBadge("live");
+      applyFilters();
       updateStats();
-      return;
-    }
-    snap.forEach(doc => state.files.push({ id: doc.id, ...doc.data() }));
-    state.lastDoc = snap.docs[snap.docs.length - 1] || state.lastDoc;
-    if (snap.docs.length < PAGE_SIZE) state.reachedEnd = true;
-    $("#sentinel").textContent = state.reachedEnd ? "" : "";
-    applyFilters();
-    updateStats();
-  }catch(err){
-    console.error(err);
-    showToast("Couldn't load your files: " + err.message, "error");
-  }finally{
-    state.loadingMore = false;
-  }
+    }, err => {
+      console.error(err);
+      setLiveBadge("offline");
+      if (err.code === "failed-precondition" || /requires an index/i.test(err.message)){
+        showToast("Firestore needs a one-time index for this query — check the console link in your browser dev tools.", "error");
+      }else{
+        showToast("Couldn't load your files: " + err.message, "error");
+      }
+    });
 }
 
-// Infinite scroll via IntersectionObserver
+function setLiveBadge(status){
+  const el = $("#liveBadge");
+  if (!el) return;
+  el.dataset.status = status;
+  el.querySelector(".live-label").textContent =
+    status === "live" ? "Live" : status === "connecting" ? "Connecting…" : "Offline";
+}
+
+// Virtual pagination: everything is already synced locally, so "loading more"
+// just reveals more already-fetched cards — instant, no extra network calls.
+function loadMoreFiles(){
+  if (state.visibleCount >= state.filtered.length) return;
+  state.visibleCount = Math.min(state.filtered.length, state.visibleCount + BATCH_SIZE);
+  renderGallery();
+}
 new IntersectionObserver(entries => {
   if (entries[0].isIntersecting) loadMoreFiles();
 }, { rootMargin: "300px" }).observe($("#sentinel"));
 
+function renderSkeletons(){
+  const el = $("#gallery");
+  el.innerHTML = Array.from({length:8}).map(() => `
+    <div class="card skeleton-card">
+      <div class="skeleton-media"></div>
+      <div class="card-body">
+        <div class="skeleton-line" style="width:70%"></div>
+        <div class="skeleton-line" style="width:40%"></div>
+      </div>
+    </div>`).join("");
+}
+
 function updateStats(){
-  $("#statCount").textContent = state.files.length + (state.reachedEnd ? "" : "+");
+  $("#statCount").textContent = state.files.length;
   const totalBytes = state.files.reduce((sum,f) => sum + (f.size||0), 0);
   $("#statStorage").textContent = formatBytes(totalBytes);
   const pct = Math.min(100, (totalBytes / (5 * 1024**3)) * 100); // vs a 5GB reference quota, purely visual
@@ -901,6 +982,7 @@ function applyFilters(){
     const matchesSearch = !q || f.filename.toLowerCase().includes(q);
     return matchesType && matchesSearch;
   });
+  state.visibleCount = Math.min(state.filtered.length, BATCH_SIZE) || BATCH_SIZE;
   renderGallery();
 }
 
@@ -914,21 +996,28 @@ $all(".filter-btn").forEach(btn => btn.addEventListener("click", () => {
 
 function renderGallery(){
   const el = $("#gallery");
-  const list = state.filtered.length || state.search || state.filter !== "all" ? state.filtered : state.files;
-  if (list.length === 0){
+  if (!state.firstSnapshotReceived) return; // skeletons are already showing
+  const fullList = state.filtered;
+  const list = fullList.slice(0, state.visibleCount);
+
+  if (fullList.length === 0){
+    const searching = state.search || state.filter !== "all";
     el.innerHTML = `<div class="empty-state">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-      <h3>No files yet</h3><p>Drag a photo or clip into the drop zone above to get started.</p>
+      <h3>${searching ? "No matches" : "No files yet"}</h3>
+      <p>${searching ? "Try a different search term or filter." : "Drag a photo or clip into the drop zone above to get started."}</p>
     </div>`;
+    $("#sentinel").textContent = "";
     return;
   }
+  $("#sentinel").textContent = state.visibleCount < fullList.length ? "Scroll for more" : (fullList.length ? "You're all caught up" : "");
   el.innerHTML = list.map((f, i) => {
     const isVideo = f.type === "video";
     const thumb = isVideo
       ? `<video src="${f.downloadURL}#t=0.1" muted preload="metadata"></video><div class="play-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>`
       : `<img src="${f.downloadURL}" loading="lazy" alt="${f.filename}">`;
     return `
-    <div class="card" data-id="${f.id}">
+    <div class="card card-enter" data-id="${f.id}" style="animation-delay:${Math.min(i,16) * 35}ms">
       <div class="card-media" data-open-preview>${thumb}<span class="seal">✓ BYTE-EXACT</span></div>
       <div class="card-body">
         <div class="card-name" title="${f.filename}">${f.filename}</div>
